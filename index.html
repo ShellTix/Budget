@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LibreBudget — Libreta de Presupuesto</title>
+  <style>
+    :root{--bg:#0f1220;--panel:#171a2b;--muted:#8a90a6;--text:#e9ecf1;--accent:#7c9cff;--ok:#3ddc97;--warn:#ffb703;--bad:#ff595e;--chip:#22263d}
+    *{box-sizing:border-box}html,body{height:100%}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Ubuntu,Arial,sans-serif;background:linear-gradient(180deg,#0b0e19,#12162a);color:var(--text)}
+    header{position:sticky;top:0;z-index:5;background:rgba(15,18,32,.8);backdrop-filter:blur(8px);border-bottom:1px solid #22263d}
+    .wrap{max-width:1000px;margin:0 auto;padding:12px 16px}
+    h1{margin:8px 0;font-size:20px}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap}
+    .tab{padding:10px 12px;border-radius:12px;background:var(--chip);cursor:pointer;border:1px solid #2b3150}
+    .tab.active{background:var(--accent);color:#0b0e19;border-color:transparent}
+    main{padding:16px}
+    .grid{display:grid;grid-template-columns:1fr;gap:12px}
+    @media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+    .card{background:var(--panel);border:1px solid #242a44;border-radius:16px;padding:14px}
+    .card h2{margin:0 0 10px 0;font-size:16px}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    label{font-size:12px;color:var(--muted)}
+    input,select,button,textarea{font:inherit;border-radius:12px;border:1px solid #2b3150;background:#0f1220;color:var(--text);padding:10px}
+    input[type="number"]{appearance:textfield}
+    button{cursor:pointer}
+    button.primary{background:var(--accent);border-color:transparent;color:#0b0e19;font-weight:600}
+    button.ghost{background:transparent}
+    .muted{color:var(--muted)}
+    .chips{display:flex;gap:6px;flex-wrap:wrap}
+    .chip{background:var(--chip);border:1px solid #2b3150;border-radius:999px;padding:6px 10px;font-size:12px}
+    table{width:100%;border-collapse:collapse}
+    th,td{border-bottom:1px dashed #2b3150;padding:8px;text-align:left;font-size:14px}
+    tr:last-child td{border-bottom:none}
+    .right{text-align:right}
+    .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+    .footer-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    .pill{padding:8px 10px;border-radius:999px;background:#0f1220;border:1px solid #2b3150}
+    .section{display:none}
+    .section.active{display:block}
+    .small{font-size:12px}
+    .mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .divider{height:1px;background:#242a44;margin:10px 0}
+    .kbd{border:1px solid #2b3150;background:#0f1220;border-radius:6px;padding:0 6px}
+  </style>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f1220" />
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
+
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="row" style="align-items:center;justify-content:space-between">
+        <h1>LibreBudget · Libreta de Presupuesto</h1>
+        <div class="row">
+          <label>Mes</label>
+          <input id="monthPicker" type="month" />
+        </div>
+      </div>
+      <div class="tabs" role="tablist">
+        <div class="tab active" data-section="dash">Resumen</div>
+        <div class="tab" data-section="add">Añadir movimiento</div>
+        <div class="tab" data-section="log">Registro</div>
+        <div class="tab" data-section="plan">Presupuesto & fijos</div>
+        <div class="tab" data-section="settings">Ajustes & copia</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- DASHBOARD -->
+    <section id="dash" class="section active">
+      <div class="grid">
+        <div class="card">
+          <h2>Resumen del mes</h2>
+          <div class="chips">
+            <div class="chip">Ingresos: <span id="sumIngresos" class="mono"></span> €</div>
+            <div class="chip">Deudas+Fijos: <span id="sumCompromisos" class="mono"></span> €</div>
+            <div class="chip">Presupuesto variable: <span id="sumPresupuesto" class="mono"></span> €</div>
+          </div>
+          <div class="divider"></div>
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div>
+              <div class="muted small">Ahorro sugerido (ingresos − deudas/fijos − presupuestos)</div>
+              <div id="ahorroSugerido" class="mono" style="font-size:28px"></div>
+            </div>
+            <button class="primary" id="btnRegistrarAhorro">Registrar como movimiento a "AHORRO"</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Saldo por categoría</h2>
+          <table id="tablaSaldos">
+            <thead><tr><th>Categoría</th><th class="right">Presupuesto</th><th class="right">Gastado</th><th class="right">Disponible</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADD -->
+    <section id="add" class="section">
+      <div class="card">
+        <h2>Añadir movimiento</h2>
+        <div class="row">
+          <div style="flex:1;min-width:180px">
+            <label>Fecha</label>
+            <input type="date" id="mvFecha" />
+          </div>
+          <div style="flex:1;min-width:180px">
+            <label>Tipo</label>
+            <select id="mvTipo">
+              <option value="GASTO">Gasto</option>
+              <option value="INGRESO">Ingreso</option>
+              <option value="FIJO">Fijo</option>
+              <option value="DEUDA">Deuda</option>
+              <option value="AHORRO">Ahorro</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:180px">
+            <label>Categoría (para Gastos)</label>
+            <select id="mvCat"></select>
+          </div>
+        </div>
+        <div class="row">
+          <div style="flex:2;min-width:220px">
+            <label>Concepto</label>
+            <input id="mvConcepto" placeholder="p.ej. Compra súper, gasolina…" />
+          </div>
+          <div style="flex:1;min-width:160px">
+            <label>Importe (€)</label>
+            <input id="mvImporte" type="number" step="0.01" inputmode="decimal" />
+          </div>
+        </div>
+        <div class="footer-actions">
+          <button id="btnRellenarHoy" class="ghost">Usar hoy</button>
+          <div class="pill small muted">Consejo:
+            <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> guarda
+          </div>
+          <button id="btnGuardarMovimiento" class="primary">Guardar movimiento</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Atajos de categorías</h2>
+        <div id="atajosCats" class="chips"></div>
+      </div>
+    </section>
+
+    <!-- LOG -->
+    <section id="log" class="section">
+      <div class="card">
+        <h2>Registro del mes</h2>
+        <table id="tablaLog">
+          <thead>
+            <tr>
+              <th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Concepto</th><th class="right">Importe (€)</th><th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="footer-actions">
+          <button id="btnExportCSV">Exportar CSV</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAN -->
+    <section id="plan" class="section">
+      <div class="grid">
+        <div class="card">
+          <h2>Deudas y gastos fijos (mensuales)</h2>
+          <table id="tablaCompromisos">
+            <thead><tr><th>Tipo</th><th>Concepto</th><th class="right">Importe (€)</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="footer-actions">
+            <button id="btnAddDeuda">+ Deuda</button>
+            <button id="btnAddFijo">+ Fijo</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Presupuesto por categorías (variables)</h2>
+          <table id="tablaPresupuesto">
+            <thead><tr><th>Categoría</th><th class="right">Presupuesto (€)</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="footer-actions">
+            <button id="btnAddCat">+ Categoría</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="settings" class="section">
+      <div class="grid">
+        <div class="card">
+          <h2>Ingresos previstos del mes</h2>
+          <table id="tablaIngresos">
+            <thead><tr><th>Fuente</th><th class="right">Importe (€)</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="footer-actions">
+            <button id="btnAddIngreso">+ Ingreso</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Copia de seguridad</h2>
+          <div class="row">
+            <button id="btnExport">Exportar JSON</button>
+            <input type="file" id="fileImport" accept="application/json" />
+            <button id="btnImport">Importar JSON</button>
+          </div>
+          <p class="small muted">Tip: podéis compartir el JSON por WhatsApp/Drive para sincronizar entre móviles.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const money = n => (Number(n)||0).toLocaleString('es-ES',{minimumFractionDigits:2, maximumFractionDigits:2});
+  const todayISO = () => new Date().toISOString().slice(0,10);
+  const ym = d => d.slice(0,7);
+
+  const DEFAULT_STATE = {
+    month: new Date().toISOString().slice(0,7),
+    ingresos: [
+      { fuente:"Nómina 1", importe:0 },
+      { fuente:"Nómina 2 (ella)", importe:0 },
+      { fuente:"Sobras mes anterior", importe:0 }
+    ],
+    compromisos: [
+      { tipo:"DEUDA", concepto:"", importe:0 },
+      { tipo:"FIJO", concepto:"Gimnasio", importe:0 },
+      { tipo:"FIJO", concepto:"Spotify", importe:0 },
+      { tipo:"FIJO", concepto:"Móvil", importe:0 },
+      { tipo:"FIJO", concepto:"Crunchyroll", importe:0 }
+    ],
+    categorias: [
+      { nombre:"HIGIENE", presupuesto:0 },
+      { nombre:"IMPREVISTOS", presupuesto:0 },
+      { nombre:"PUNTUALES", presupuesto:0 },
+      { nombre:"ALIMENTACIÓN", presupuesto:0 },
+      { nombre:"GASOLINA", presupuesto:0 },
+      { nombre:"TRANSPORTES", presupuesto:0 },
+      { nombre:"UNIVERSIDAD", presupuesto:0 },
+      { nombre:"OCIO", presupuesto:0 },
+      { nombre:"AHORRO", presupuesto:0 }
+    ],
+    movimientos: [] // {id, fecha, tipo, categoria, concepto, importe}
+  };
+
+  let state = load();
+
+  // UI init
+  const monthPicker = $('#monthPicker');
+  monthPicker.value = state.month;
+  monthPicker.addEventListener('change', e=>{state.month = monthPicker.value; save(); renderAll();});
+
+  $$('.tab').forEach(t=>t.addEventListener('click',()=>{
+    $$('.tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    const sec = t.dataset.section;
+    $$('.section').forEach(s=>s.classList.remove('active'));
+    $('#'+sec).classList.add('active');
+  }));
+
+  // Add movement
+  $('#mvFecha').value = todayISO();
+  $('#btnRellenarHoy').onclick = ()=> $('#mvFecha').value = todayISO();
+  document.addEventListener('keydown', e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) addMovimiento(); });
+  $('#btnGuardarMovimiento').onclick = addMovimiento;
+
+  // Buttons plan/settings
+  $('#btnAddDeuda').onclick = ()=>{ state.compromisos.push({tipo:'DEUDA', concepto:'', importe:0}); save(); renderPlan(); renderDash(); };
+  $('#btnAddFijo').onclick = ()=>{ state.compromisos.push({tipo:'FIJO', concepto:'', importe:0}); save(); renderPlan(); renderDash(); };
+  $('#btnAddCat').onclick = ()=>{ state.categorias.push({nombre:'NUEVA', presupuesto:0}); save(); renderPlan(); renderAdd(); renderDash(); };
+  $('#btnAddIngreso').onclick = ()=>{ state.ingresos.push({fuente:'Ingreso', importe:0}); save(); renderSettings(); renderDash(); };
+
+  $('#btnExport').onclick = exportJSON;
+  $('#btnImport').onclick = importJSON;
+  $('#btnExportCSV').onclick = exportCSV;
+  $('#btnRegistrarAhorro').onclick = registrarAhorroSugerido;
+
+  function addMovimiento(){
+    const fecha = $('#mvFecha').value || todayISO();
+    const tipo = $('#mvTipo').value;
+    const categoria = $('#mvCat').value || '';
+    const concepto = ($('#mvConcepto').value||'').trim();
+    const importe = parseFloat($('#mvImporte').value);
+    if(!importe || isNaN(importe)) { alert('Introduce un importe.'); return; }
+    const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+    state.movimientos.push({id, fecha, tipo, categoria, concepto, importe});
+    save();
+    // reset lightweight
+    $('#mvConcepto').value='';
+    $('#mvImporte').value='';
+    renderLog(); renderDash();
+    alert('Movimiento guardado');
+  }
+
+  function registrarAhorroSugerido(){
+    const val = calcAhorroSugerido();
+    if(val<=0){ alert('No hay ahorro sugerido positivo.'); return; }
+    state.movimientos.push({ id:crypto.randomUUID?crypto.randomUUID():String(Date.now()), fecha: pickMonthMidDate(state.month), tipo:'AHORRO', categoria:'AHORRO', concepto:'Ahorro sugerido', importe: val });
+    save(); renderAll(); alert('Registrado en AHORRO');
+  }
+
+  function pickMonthMidDate(ym){ return ym+'-15'; }
+
+  function renderAll(){ renderDash(); renderAdd(); renderLog(); renderPlan(); renderSettings(); }
+
+  function renderDash(){
+    // sums
+    const sumIng = totalIngresosMes();
+    const sumComp = totalCompromisosMes();
+    const sumPres = state.categorias.filter(c=>c.nombre!=='AHORRO').reduce((a,c)=>a+(Number(c.presupuesto)||0),0);
+    $('#sumIngresos').textContent = money(sumIng);
+    $('#sumCompromisos').textContent = money(sumComp);
+    $('#sumPresupuesto').textContent = money(sumPres);
+    $('#ahorroSugerido').textContent = money(calcAhorroSugerido());
+
+    // table saldos
+    const tbody = $('#tablaSaldos tbody');
+    tbody.innerHTML='';
+    for(const cat of state.categorias){
+      if(cat.nombre==='AHORRO') continue; // mostrar sólo variables
+      const gastado = sumGastosPorCategoriaMes(cat.nombre);
+      const disp = (Number(cat.presupuesto)||0) - gastado;
+      const tr = document.createElement('tr');
+      const cls = disp>0? 'ok' : (disp===0? '': 'bad');
+      tr.innerHTML = `<td>${esc(cat.nombre)}</td>
+        <td class="right mono">${money(cat.presupuesto)}</td>
+        <td class="right mono">${money(gastado)}</td>
+        <td class="right mono ${cls}">${money(disp)}</td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  function renderAdd(){
+    // fill categories
+    const sel = $('#mvCat');
+    sel.innerHTML = `<option value="">(elige)</option>` + state.categorias.filter(c=>c.nombre!=='AHORRO').map(c=>`<option>${esc(c.nombre)}</option>`).join('');
+    // quick chips
+    const at = $('#atajosCats');
+    at.innerHTML='';
+    state.categorias.filter(c=>c.nombre!=='AHORRO').forEach(c=>{
+      const b=document.createElement('button');
+      b.className='chip'; b.textContent=c.nombre; b.onclick=()=>{ $('#mvTipo').value='GASTO'; $('#mvCat').value=c.nombre; $('#mvImporte').focus(); };
+      at.appendChild(b);
+    });
+  }
+
+  function renderLog(){
+    const tbody = $('#tablaLog tbody');
+    tbody.innerHTML='';
+    movimientosMes().sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(m=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML = `<td class="mono">${esc(m.fecha)}</td>
+        <td>${esc(m.tipo)}</td>
+        <td>${esc(m.categoria||'-')}</td>
+        <td>${esc(m.concepto||'')}</td>
+        <td class="right mono">${money(m.importe)}</td>
+        <td><button data-id="${m.id}">🗑️</button></td>`;
+      tbody.appendChild(tr);
+    });
+    // delete handlers
+    $$(`#tablaLog tbody button`).forEach(b=> b.onclick = ()=>{
+      const id=b.getAttribute('data-id');
+      state.movimientos = state.movimientos.filter(x=>x.id!==id);
+      save(); renderAll();
+    });
+  }
+
+  function renderPlan(){
+    // compromisos
+    const t1=$('#tablaCompromisos tbody'); t1.innerHTML='';
+    state.compromisos.forEach((c,idx)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>
+        <select data-idx="${idx}" data-k="tipo">
+          <option ${c.tipo==='DEUDA'?'selected':''}>DEUDA</option>
+          <option ${c.tipo==='FIJO'?'selected':''}>FIJO</option>
+        </select>
+      </td>
+      <td><input data-idx="${idx}" data-k="concepto" value="${escAttr(c.concepto)}"></td>
+      <td class="right"><input class="mono" type="number" step="0.01" data-idx="${idx}" data-k="importe" value="${Number(c.importe)||0}"></td>
+      <td><button data-idx="${idx}" data-act="delC">🗑️</button></td>`;
+      t1.appendChild(tr);
+    });
+    bindEditable('#tablaCompromisos');
+
+    // presupuesto categorías
+    const t2=$('#tablaPresupuesto tbody'); t2.innerHTML='';
+    state.categorias.forEach((c,idx)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td><input data-idx="${idx}" data-k="nombre" value="${escAttr(c.nombre)}"></td>
+        <td class="right"><input class="mono" type="number" step="0.01" data-idx="${idx}" data-k="presupuesto" value="${Number(c.presupuesto)||0}"></td>
+        <td><button data-idx="${idx}" data-act="delCat">🗑️</button></td>`;
+      t2.appendChild(tr);
+    });
+    bindEditable('#tablaPresupuesto');
+  }
+
+  function renderSettings(){
+    const t=$('#tablaIngresos tbody'); t.innerHTML='';
+    state.ingresos.forEach((ing,idx)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td><input data-idx="${idx}" data-k="fuente" value="${escAttr(ing.fuente)}"></td>
+        <td class="right"><input class="mono" type="number" step="0.01" data-idx="${idx}" data-k="importe" value="${Number(ing.importe)||0}"></td>
+        <td><button data-idx="${idx}" data-act="delIng">🗑️</button></td>`;
+      t.appendChild(tr);
+    });
+    bindEditable('#tablaIngresos');
+  }
+
+  function bindEditable(root){
+    $$(root+' input, '+root+' select').forEach(el=>{
+      el.onchange = ()=>{
+        const idx = Number(el.dataset.idx);
+        const k = el.dataset.k;
+        const val = el.tagName==='SELECT' ? el.value : (el.type==='number' ? Number(el.value)||0 : el.value);
+        if(root.includes('Compromisos')) state.compromisos[idx][k]=val;
+        else if(root.includes('Presupuesto')) state.categorias[idx][k]=val;
+        else if(root.includes('Ingresos')) state.ingresos[idx][k]=val;
+        save(); renderDash();
+      };
+    });
+    $$(root+' button').forEach(btn=>{
+      btn.onclick=()=>{
+        const idx=Number(btn.dataset.idx);
+        if(btn.dataset.act==='delC') state.compromisos.splice(idx,1);
+        if(btn.dataset.act==='delCat') state.categorias.splice(idx,1);
+        if(btn.dataset.act==='delIng') state.ingresos.splice(idx,1);
+        save(); renderAll();
+      };
+    });
+  }
+
+  function totalIngresosMes(){
+    const base = state.ingresos.reduce((a,i)=>a+(Number(i.importe)||0),0);
+    const varMov = movimientosMes().filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+(Number(m.importe)||0),0);
+    return base + varMov;
+  }
+  function totalCompromisosMes(){
+    return state.compromisos.reduce((a,c)=>a+(Number(c.importe)||0),0) + movimientosMes().filter(m=>m.tipo==='DEUDA' || m.tipo==='FIJO').reduce((a,m)=>a+(Number(m.importe)||0),0);
+  }
+  function sumGastosPorCategoriaMes(cat){
+    return movimientosMes().filter(m=>m.tipo==='GASTO' && m.categoria===cat).reduce((a,m)=>a+(Number(m.importe)||0),0);
+  }
+  function calcAhorroSugerido(){
+    const val = totalIngresosMes() - totalCompromisosMes() - state.categorias.filter(c=>c.nombre!=='AHORRO').reduce((a,c)=>a+(Number(c.presupuesto)||0),0);
+    return Math.max(0, Number(val.toFixed(2)) );
+  }
+  function movimientosMes(){
+    return state.movimientos.filter(m=> ym(m.fecha)===state.month);
+  }
+
+  // Export/Import
+  function exportJSON(){
+    const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `librebudget_${state.month}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  function exportCSV(){
+    const cols = ['fecha','tipo','categoria','concepto','importe'];
+    const rows = [cols.join(','), ...movimientosMes().map(m=>cols.map(k=>csvCell(m[k])).join(','))];
+    const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `movimientos_${state.month}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  function csvCell(v){
+    const s = (v==null?'' : String(v));
+    return '"'+s.replaceAll('"','""')+'"';
+  }
+  function importJSON(){
+    const f = $('#fileImport').files[0];
+    if(!f){ alert('Selecciona un archivo JSON'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      try{
+        const obj = JSON.parse(fr.result);
+        if(!obj || !obj.categorias || !obj.compromisos){ throw new Error('Formato no válido'); }
+        state = obj; save(); renderAll(); alert('Datos importados');
+      }catch(e){ alert('Error al importar: '+e.message); }
+    };
+    fr.readAsText(f);
+  }
+
+  // Persistence
+  function load(){
+    let s = localStorage.getItem('librebudget_state');
+    if(!s){ localStorage.setItem('librebudget_state', JSON.stringify(DEFAULT_STATE)); s = JSON.stringify(DEFAULT_STATE); }
+    try{ const obj = JSON.parse(s);
+      // migración mínima
+      if(!obj.month) obj.month = new Date().toISOString().slice(0,7);
+      return obj;
+    } catch{ return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
+  }
+  function save(){ localStorage.setItem('librebudget_state', JSON.stringify(state)); }
+
+  function esc(s){ return (s==null?'': String(s)).replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+  function escAttr(s){ return esc(s).replace(/"/g,'&quot;'); }
+
+  // Initial render
+  renderAll();
+  </script>
+</body>
+</html>
